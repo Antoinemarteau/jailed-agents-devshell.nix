@@ -37,10 +37,12 @@
     ],
     "defaultMode": "auto"
   },
-  "worktree": {"bgIsolation": "none"},
+  "model": "opus",
+  "worktree": {
+    "bgIsolation": "none"
+  },
   "advisorModel": "opus",
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark",
-  "autoCompactEnabled": false,
-  "model": "opus"
+  "autoCompactEnabled": false
 }

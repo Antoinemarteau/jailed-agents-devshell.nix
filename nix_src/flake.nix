@@ -39,6 +39,7 @@
     claudeAllowedDomains = [ "anthropic.com" "claude.ai" "claude.com" "github.com" "githubusercontent.com" ];
     juliaAllowedDomains  = [ "julialang.org" "julialang.net" "github.com" "githubusercontent.com" ];
     typstAllowedDomains  = [ "typst.app" "github.com" "githubusercontent.com" ];
+    pythonAllowedDomains = [ "pypi.org" "pythonhosted.org" ];
 
     guardedHostTools = [
       "git" "gh" "julia" "claude" "kaimon"          # the sandboxed workflow's tools
@@ -81,7 +82,7 @@
     };
     inherit (jailedAgents)
       makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit hostGh
-      hostHomeManager newKaimonSession newTmuxSession attachAgentSession guardHostTool;
+      hostHomeManager newKaimonSession newTmuxSession newPythonSession attachAgentSession guardHostTool;
 
     tmux-pkg = hostHomeManager.config.programs.tmux.package;
 
@@ -203,14 +204,32 @@ JSON
     # The Claude<->Kaimon MCP socat bridge is present either way, since Kaimon always
     # runs in its own netns.
     makeJailedClaude = { extraPkgs ? [], name ? "jailed-claude", allowedDomains ? [],
-                         proxiedNetwork ? false, extraArgs ? "" }:
+                         proxiedNetwork ? false, extraArgs ? "", extraOptions ? [] }:
       makeJailed {
         inherit name extraPkgs proxiedNetwork allowedDomains extraArgs;
         exe = claude-pkg;
         socatLegs = [ kaimonClientLeg ];
         network = !proxiedNetwork;
-        options = claudeConfigWriteBinds ++ gitReadBinds ++ kaimonBridgeBinds ++ juliaMcpServerSocketOptions ++ typstMcpServerSocketOptions;
+        options = claudeConfigWriteBinds ++ gitReadBinds ++ kaimonBridgeBinds ++ juliaMcpServerSocketOptions ++ typstMcpServerSocketOptions
+          ++ extraOptions;
       };
+
+
+    ###########################################################################
+    # python / C++ tooling (for jailed-claude-python)
+    ###########################################################################
+
+    pythonCppDevPkgs = with pkgs; [
+      python3 gcc gfortran cmake ninja gnumake pkg-config gdb valgrind clang-tools
+    ];
+
+    # pip installs into a project venv (`python -m venv .venv`). Its manylinux wheels'
+    # .so files are loaded by the Nix python, so they resolve libs via LD_LIBRARY_PATH.
+    pipWheelOptions = with jail.combinators; nixLdBinds ++ [
+      (set-env "LD_LIBRARY_PATH" (pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.gfortran.cc.lib pkgs.zlib ]))
+      (add-runtime "mkdir -p ${agentHomeDirectory}/.cache/pip")
+      (rw-bind "${agentHomeDirectory}/.cache/pip" "${jailHomeDirectory}/.cache/pip")
+    ];
 
 
     ###########################################################################
@@ -454,6 +473,7 @@ JSON
         tmux-pkg zsh
         newKaimonSession
         newTmuxSession
+        newPythonSession
         attachAgentSession
         (writeShellScriptBin "claude-connect-kaimon" ''exec jailed-claude mcp add --transport http --scope user kaimon http://localhost:2828/mcp'')
       (writeShellScriptBin "claude-connect-julia-mcp" ''exec jailed-claude mcp add --scope user julia -- socat - UNIX-CONNECT:${jailJuliaMcpSock}'')
@@ -466,6 +486,16 @@ JSON
           extraArgs = "--dangerously-skip-permissions";
           proxiedNetwork = true;
           allowedDomains = claudeAllowedDomains;
+        })
+
+        # jailed-claude-python: jailed-claude plus python (pip in a venv) and a C++ toolchain
+        (makeJailedClaude {
+          name = "jailed-claude-python";
+          extraPkgs = pythonCppDevPkgs;
+          extraArgs = "--dangerously-skip-permissions";
+          proxiedNetwork = true;
+          allowedDomains = claudeAllowedDomains ++ pythonAllowedDomains;
+          extraOptions = pipWheelOptions;
         })
 
         # yolo-jailed-claude: claude-code with skip permission full network access

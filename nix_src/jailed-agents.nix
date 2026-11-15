@@ -479,6 +479,13 @@ let
     requiredTool = "jailed-julia";
   };
 
+  # Python/C++ session: jailed-claude-python + jailed-shell, no Julia.
+  newPythonSession = mkSessionLauncher {
+    name = "new_python_session";
+    layout = "python-session.conf";
+    requiredTool = "jailed-claude-python";
+  };
+
   attachAgentSession = pkgs.writeShellScriptBin "attach_agent_session" ''
     _session="$(basename "$(pwd -P)")"
     _session="''${_session//[^a-zA-Z0-9_-]/_}"
@@ -522,5 +529,5 @@ let
 
 in {
   inherit makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit hostGh
-          hostHomeManager newKaimonSession newTmuxSession attachAgentSession guardHostTool;
+          hostHomeManager newKaimonSession newTmuxSession newPythonSession attachAgentSession guardHostTool;
 }
