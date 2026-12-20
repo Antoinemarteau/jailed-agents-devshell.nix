@@ -119,6 +119,19 @@ let
     exec ${getExe pkgs.git} "''${_args[@]}"
   '';
 
+  # gh wrapper authenticating with the github.com token from the ro-bound host
+  # ~/.git-credentials (as GH_TOKEN), unless GH_TOKEN is already set.
+  hostGh = pkgs.writeShellScriptBin "gh" ''
+    if [ -z "''${GH_TOKEN:-}" ]; then
+      while IFS='=' read -r _k _v; do
+        [ "$_k" = password ] && GH_TOKEN="$_v"
+      done < <(printf 'protocol=https\nhost=github.com\n\n' |
+        ${getExe pkgs.git} credential-store --file ${jailHomeDirectory}/.git-credentials get 2>/dev/null)
+      [ -n "''${GH_TOKEN:-}" ] && export GH_TOKEN
+    fi
+    exec ${getExe pkgs.gh} "$@"
+  '';
+
   # Architecture specific ELF interpreter, e.g. /lib64/ld-linux-x86-64.so.2
   # for nix-ld support
   nixLdInterpreterPath = pkgs.lib.removeSuffix "\n" (builtins.readFile "${pkgs.nix-ld}/nix-support/ldpath");
@@ -489,6 +502,6 @@ let
   '';
 
 in {
-  inherit makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit
+  inherit makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit hostGh
           hostHomeManager newAgentSession attachAgentSession guardHostTool;
 }

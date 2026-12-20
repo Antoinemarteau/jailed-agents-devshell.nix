@@ -72,7 +72,7 @@
       homeDirectory = agentHomeDirectory;
     };
     inherit (jailedAgents)
-      makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit
+      makeJailed mkServerSocketOptions gitReadBinds nixLdBinds hostGitEnv saferHostGit hostGh
       hostHomeManager newAgentSession attachAgentSession guardHostTool;
 
     tmux-pkg = hostHomeManager.config.programs.tmux.package;
@@ -304,7 +304,7 @@
         inherit name;
         exe = pkgs.zsh;
         extraPkgs = [ pkgs.zsh pkgs.ncurses zshHomeFiles ]
-          ++ extraPkgs ++ [ saferHostGit ];
+          ++ extraPkgs ++ [ saferHostGit hostGh ];
         network = true;
         trustedBindPaths = hostGitFiles ++ [ hostJuliaDepot ];
         options = with jail.combinators;
